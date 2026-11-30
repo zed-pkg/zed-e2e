@@ -37,7 +37,9 @@ package directories, or presents missing, ambiguous, symlinked or directory
 compiler markers. It verifies the structured path list against the CLI's
 serialized value rather than using shell `eval`, pipe parsing, or POSIX-only
 `:` concatenation. CLI stderr is surfaced, but the JSON payload is bounded to
-1 MiB. The invoked compiler's exit status is preserved.
+1 MiB. Ordinary compiler exit statuses are preserved. On POSIX, termination
+by signal N is reported as 128 + N (the conventional shell status), not a
+wrapped negative Python subprocess return code.
 
 These guards are **defense in depth**, not replacements for Zed's lock,
 artifact, symlink, archive and namespace verification. The adapter doesn't

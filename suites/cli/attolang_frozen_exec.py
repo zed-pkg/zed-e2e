@@ -141,7 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     # ORES_PATHS/ATTO_PATHS may not override the locked Zed projection.
     env.update(ATTO_PATHS=projected, ORES_PATHS=projected, ORESLANG_PATH=projected)
     try:
-        return subprocess.run(compiler_command, cwd=root, env=env, check=False).returncode
+        status = subprocess.run(compiler_command, cwd=root, env=env, check=False).returncode
+        # POSIX subprocess uses negative signal numbers, not shell exit statuses.
+        return 128 - status if os.name == "posix" and status < 0 else status
     except OSError as exc:
         print(f"AttoLang compiler invocation failed: {exc}", file=sys.stderr)
         return 2

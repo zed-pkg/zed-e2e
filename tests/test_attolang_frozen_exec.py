@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import signal
 import sys
 import tempfile
 from unittest import mock
@@ -51,6 +52,11 @@ pathlib.Path('compiler-observed.json').write_text(json.dumps({
     'ORES_PATHS': os.getenv('ORES_PATHS'),
     'ORESLANG_PATH': os.getenv('ORESLANG_PATH'),
 }))
+if os.getenv('COMPILER_SIGNAL'):
+    import signal
+    sig = int(os.environ['COMPILER_SIGNAL'])
+    signal.signal(sig, signal.SIG_DFL) if sig != signal.SIGKILL else None
+    os.kill(os.getpid(), sig)
 sys.exit(int(os.getenv('COMPILER_EXIT', '0')))
 ''', encoding="utf-8")
         self.compiler.chmod(0o755)
@@ -63,7 +69,7 @@ sys.exit(int(os.getenv('COMPILER_EXIT', '0')))
         return subprocess.run([sys.executable, str(SCRIPT), "--project", str(self.root),
                                "--zed", str(self.zed), "--", str(self.compiler),
                                "arg with spaces", "$(touch SHOULD_NOT_EXIST)"],
-                              capture_output=True, text=True, env=env, check=False)
+                              capture_output=True, text=True, env=env, check=False, timeout=30)
 
     def calls(self) -> list[list[str]]:
         if not self.log.exists():
@@ -86,6 +92,13 @@ sys.exit(int(os.getenv('COMPILER_EXIT', '0')))
     def test_compiler_failure_is_not_hidden(self) -> None:
         result = self.run_adapter({"COMPILER_EXIT": "7"})
         self.assertEqual(result.returncode, 7)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX signal exit status")
+    def test_compiler_signal_exit_status(self) -> None:
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGKILL):
+            with self.subTest(signal=sig):
+                result = self.run_adapter({"COMPILER_SIGNAL": str(int(sig))})
+                self.assertEqual(result.returncode, 128 + int(sig), result.stderr)
 
     def test_validate_failure_blocks_install_and_compiler(self) -> None:
         result = self.run_adapter({"FAIL_ZED": "validate"})

@@ -50,6 +50,40 @@ bash suites/cli/pack-publication-boundary.sh
 bash suites/cli/pack-nested-publication-boundary.sh
 ```
 
+An independent **AttoLang source package** boundary checks that the real, pinned
+Zed CLI validates a compatibility `.zpkg.toml`, packages both the compiler's
+`.ores.pkg.toml` marker and a `.atto` source file **byte-for-byte**, repeats
+the pack deterministically, and rejects a Git-ignored synthetic secret until
+a tracked, reviewed `.zedignore` excludes it:
+
+```bash
+# Use the same locally built real zed binary.
+bash suites/cli/attolang-source-package-boundary.sh
+bash suites/cli/attolang-canonical-source-package-boundary.sh
+```
+
+The canonical-marker companion runs the **real pinned Zed CLI** against separate
+source packages with `.atto.pkg.toml` (canonical) and `.ores.pkg.toml`
+(legacy), verifies packed manifest/source bytes, deterministic repacking,
+and changed-source digest freshness. It is **SOURCE_ARTIFACT_ONLY**, not proof
+of a Zed frozen install or compiled guest. See [zed-cli #568](https://github.com/zed-pkg/zed-cli/pull/568)
+for read-only installed-root admission of the same marker names.
+
+The dedicated workflow `.github/workflows/attolang-source-package.yml` currently pins
+`zed-cli` to reviewed-candidate lock repair commit `f5d0faafef7c8c73b230f22e02ddb5bf8b178b6c`
+([zed-cli #554](https://github.com/zed-pkg/zed-cli/pull/554)); repin to a merged
+and independently reviewed exact commit before release. The test also commits
+a changed `.atto` source and requires a new archive digest, so cached/stale
+packaging cannot masquerade as reproducibility. This is **SOURCE_ARTIFACT_ONLY**
+evidence: the source fixture is not parsed or run by any AttoLang compiler.
+Canonical `attolang` metadata has merged as
+[zed-interfaces #183](https://github.com/zed-pkg/zed-interfaces/pull/183),
+but downstream consumers must still update immutable dependency pins;
+the installed-path bridge at
+[zed-cli #543](https://github.com/zed-pkg/zed-cli/pull/543), and real five-backend
+publish-to-compile-to-execute proof at
+[zed-e2e #71](https://github.com/zed-pkg/zed-e2e/issues/71).
+
 The focused suites create isolated repositories and package state under temporary directories. The
 primary suite checks the ordinary Git-backed path and a runtime with `git` deliberately absent from
 `PATH`, then opens each successful `tar.gz` artifact to prove `secret.env` was not published. The

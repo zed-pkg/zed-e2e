@@ -5,12 +5,14 @@ on:
     paths:
       - '.github/workflows/attolang-source-package.yml'
       - 'suites/cli/attolang-source-package-boundary.sh'
+      - 'suites/cli/attolang-canonical-source-package-boundary.sh'
       - 'README.md'
   push:
     branches: [main]
     paths:
       - '.github/workflows/attolang-source-package.yml'
       - 'suites/cli/attolang-source-package-boundary.sh'
+      - 'suites/cli/attolang-canonical-source-package-boundary.sh'
       - 'README.md'
   workflow_dispatch:
 
@@ -27,13 +29,22 @@ jobs:
         with:
           persist-credentials: false
           path: zed-e2e
+      # Exact tested lock-graph repair head from zed-cli #554. This is an
+      # isolated PR validation pin; release consumers must repin to an
+      # independently reviewed and merged CLI revision.
       - name: Check out pinned Zed CLI for source package proof
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           repository: zed-pkg/zed-cli
-          ref: 388161f681bac8ae704a22a593280ceed6cc4fa9
+          ref: f5d0faafef7c8c73b230f22e02ddb5bf8b178b6c
           path: zed-cli
+      # This must run before Cargo: a broken upstream lock must not prevent
+      # exercising the source fixture's own syntax gate.
+      - name: Check script syntax
+        run: |
+          bash -n zed-e2e/suites/cli/attolang-source-package-boundary.sh
+          bash -n zed-e2e/suites/cli/attolang-canonical-source-package-boundary.sh
       - name: Install pinned Rust toolchain
         shell: bash
         run: |
@@ -50,11 +61,13 @@ jobs:
       - name: Build real Zed
         working-directory: zed-cli
         run: cargo build --locked --bin zed
-      - name: Check script syntax
-        run: bash -n zed-e2e/suites/cli/attolang-source-package-boundary.sh
       - name: Verify AttoLang source artifact and negative boundary
         env:
           ZED_BIN: ${{ github.workspace }}/zed-cli/target/debug/zed
         run: bash zed-e2e/suites/cli/attolang-source-package-boundary.sh
+      - name: Verify canonical and legacy AttoLang marker artifacts with real Zed
+        env:
+          ZED_BIN: ${{ github.workspace }}/zed-cli/target/debug/zed
+        run: bash zed-e2e/suites/cli/attolang-canonical-source-package-boundary.sh
       - name: Record proof ceiling
         run: echo 'SOURCE_ARTIFACT_ONLY - does not prove AttoLang compiler parsing or guest runtime execution'

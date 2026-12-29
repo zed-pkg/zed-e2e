@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Partial qualification: independent repository artifacts, not registry install.
+# Partial qualification: independent package roundtrips.
 set -euo pipefail
 : "${ZED_BIN:?set absolute path to real Zed binary}"
 [[ "$ZED_BIN" = /* && -x "$ZED_BIN" ]]
@@ -35,9 +35,15 @@ EOF
   archives=("$p"/.zed/pack/*.tar.gz)
   [[ ${#archives[@]} -eq 1 && -f "${archives[0]}" ]]
   tar -tzf "${archives[0]}" > "$root/list"
-  ! grep -Eq '(^|/)\.git(/|$)' "$root/list"
+  awk '/(^|\\/)\\.git(\\/|$)|(^|\\/)tests\\/internal.txt$/ {exit 1}' "$root/list"
   tar -xzOf "${archives[0]}" pkg/src/contract.txt > "$root/$name.actual"
   cmp "$p/src/contract.txt" "$root/$name.actual"
+  (cd "$p" && "$ZED_BIN" r2g --registry-mode isolated --r2g-root "$root/run-$name")
+  installed=("$root/run-$name"/*/consumer/zed_modules/zed-e2e/"$name")
+  [[ ${#installed[@]} == 1 && -f "${installed[0]}/src/contract.txt" ]]
+  mv "$p" "$p.hidden"
+  cmp "$p.hidden/src/contract.txt" "${installed[0]}/src/contract.txt"
+  [[ ! -e "${installed[0]}/.git" ]]
 done
 echo 'PASS: independent repository source artifacts preserve consumer contract bytes'
-echo 'EVIDENCE: SOURCE_ARTIFACT_ONLY; registry install and migration execution NOT_EXECUTED'
+echo 'EVIDENCE: ISOLATED_REGISTRY; full migration comparison NOT_EXECUTED'

@@ -36,4 +36,15 @@ jobs:
           test "$(git -C cli rev-parse HEAD)" = e14942d0dc7b77250bf26469938545f879fd9466
           test "$(git -C atto-c rev-parse HEAD)" = 088acdb4a77d581b623cc6ef18ed1214967a7861
           cargo build --locked --manifest-path atto-c/Cargo.toml --bin attoc-c
-      - run: ATTO_C_ROOT="$PWD/atto-c" ZED_BIN="$PWD/cli/target/debug/zed" bash suites/cli/atto-isolated-install.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: atto-lang/atto-source.rs
+          ref: 71aa2776dc172f364199495b5ee17feac0941bcd
+          persist-credentials: false
+          path: atto-rs
+      - name: Build pinned relative-file linking compiler
+        working-directory: atto-rs
+        run: |
+          test "$(git rev-parse HEAD)" = 71aa2776dc172f364199495b5ee17feac0941bcd
+          cargo build --locked --bin attoc
+      - run: ATTOC="$PWD/atto-rs/target/debug/attoc" ATTO_C_ROOT="$PWD/atto-c" ZED_BIN="$PWD/cli/target/debug/zed" bash suites/cli/atto-isolated-install.sh

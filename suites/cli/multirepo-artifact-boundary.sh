@@ -35,7 +35,7 @@ EOF
   archives=("$p"/.zed/pack/*.tar.gz)
   [[ ${#archives[@]} -eq 1 && -f "${archives[0]}" ]]
   tar -tzf "${archives[0]}" > "$root/list"
-  awk '/(^|\\/)\\.git(\\/|$)|(^|\\/)tests\\/internal.txt$/ {exit 1}' "$root/list"
+  awk -F/ '{for(i=1;i<=NF;i++) if ($i==".git" || $i=="internal.txt") exit 1}' "$root/list"
   tar -xzOf "${archives[0]}" pkg/src/contract.txt > "$root/$name.actual"
   cmp "$p/src/contract.txt" "$root/$name.actual"
   (cd "$p" && "$ZED_BIN" r2g --registry-mode isolated --r2g-root "$root/run-$name")

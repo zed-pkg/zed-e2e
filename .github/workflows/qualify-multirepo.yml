@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: zed-pkg/zed-cli
-          ref: e14942d0dc7b77250bf26469938545f879fd9466
+          ref: eac3986aa6aedc6270634278e5f9920f3ad5ac11
           persist-credentials: false
           path: cli
       - working-directory: cli

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Zed artifact roundtrip only. Native dependency resolution remains separate.
+# Compile a closed installed guest. Cross-package imports remain separate.
+: "${ATTO_C_ROOT:?absolute pinned atto-source.c checkout required}"
 set -euo pipefail
 : "${ZED_BIN:?absolute Zed binary required}"
 [[ "$ZED_BIN" = /* && -x "$ZED_BIN" ]]
@@ -24,7 +25,7 @@ EOF
 # Opaque configuration bytes only. Compiler schema and execution belong to #71.
 echo '# project configuration sentinel' > .atto.toml
 printf '%s\n' 'schema_version = "1"' '[project]' 'name = "atto"' 'version = "1.0.0"' 'root = "."' > .atto.pkg.toml
-echo '// installed source sentinel' > src/main.atto
+echo 'pub fnc main(): int { return 6 * 7; }' > src/main.atto
 git init -q
 git add .
 git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
@@ -42,5 +43,36 @@ for file in .atto.toml .atto.pkg.toml src/main.atto; do
   cmp "$root/hidden/$file" "$target/$file"
 done
 [[ ! -e "$target/.ores.pkg.toml" ]]
-echo 'Atto compiler NOT_EXECUTED'
+# Destroy the original so no compilation can use the producer.
+rm "$root/hidden/src/main.atto"
+unset ATTO_PATHS ORES_PATHS ORESLANG_PATH NODE_PATH NODE_OPTIONS
+attoc="$ATTO_C_ROOT/target/debug/attoc-c"
+runtime="$ATTO_C_ROOT/runtime"
+guest="$target/src/main.atto"
+"$attoc" --version
+sha256sum "$guest" "$consumer/.zpkg.lock"
+"$attoc" "$guest" -o "$root/main.c"
+"$attoc" --emit=reference-wasm "$guest" -o "$root/main.wasm"
+printf 'RESULT:42\n' > expected
+for level in 0 2; do
+  cc -std=c11 "-O$level" -I "$runtime" "$root/main.c" "$runtime/atto_rt.c" -o "$root/guest"
+  timeout 10 "$root/guest" > stdout.log 2> stderr.log
+  [[ ! -s stdout.log ]]
+  cmp expected stderr.log
+  echo "PASS native C11 -O$level RESULT:42"
+done
+timeout 10 node - "$root/main.wasm" <<'JS'
+const bytes = require('node:fs').readFileSync(process.argv[2]);
+const mod = new WebAssembly.Module(bytes);
+function unexpected() { throw new Error('unexpected guest output'); }
+const atto = {print_i64: unexpected, print_str: unexpected, print_bool: unexpected, print_newline: unexpected};
+const guest = new WebAssembly.Instance(mod, {atto});
+require('node:assert/strict').equal(BigInt(guest.exports.main()), 42n);
+console.log('PASS frontend reference Wasm RESULT:42');
+JS
+printf 'invalid program\n' > invalid.atto
+if "$attoc" invalid.atto -o invalid.c || [[ -e invalid.c ]]; then
+  echo "invalid input unexpectedly compiled" >&2
+  exit 1
+fi
 echo 'PASS atto isolated artifact consumer'

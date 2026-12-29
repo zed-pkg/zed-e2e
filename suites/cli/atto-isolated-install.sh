@@ -5,6 +5,7 @@
 set -euo pipefail
 : "${ZED_BIN:?absolute Zed binary required}"
 [[ "$ZED_BIN" = /* && -x "$ZED_BIN" ]]
+adapter_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 
@@ -28,6 +29,7 @@ echo '# project configuration sentinel' > .atto.toml
 printf '%s\n' 'schema_version = "1"' '[project]' 'name = "atto"' 'version = "1.0.0"' 'root = "."' > .atto.pkg.toml
 echo 'pub fnc main(): int { return 6 * 7; }' > src/main.atto
 echo 'pub fnc double(int x): int { return x+x; }' > src/math.atto
+sha256sum src/math.atto | cut -d' ' -f1 > "$root/math.sha256"
 git init -q
 git add .
 git -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
@@ -89,12 +91,71 @@ registry="$(dirname "$consumer")/registry"
 [[ -d "$registry" ]]
 "$ZED_BIN" --registry "file://$registry" install --frozen --install-mode copy
 cmp .zpkg.lock "$consumer/.zpkg.lock"
-dep=zed_modules/zed-e2e/atto/src/math.atto
-[[ "$(realpath -e "$dep")" == "$PWD/$dep" ]]
-cmp "$dep" "$target/src/math.atto"
 printf '%s\n' '[package]' 'name = "demo"' 'version = "0.1.0"' > .atto.pkg.toml
-cat > app.atto <<'ATTO'
-import double from "./zed_modules/zed-e2e/atto/src/math.atto";
+
+# Use the production CLI projection via the checked host adapter. This
+# fixture admits one known slot and independently pins the producer bytes.
+project() {
+  python3 -IB - "$adapter_dir" "$ZED_BIN" "$root/math.sha256" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+from attolang_frozen_exec import _project_paths, AdmissionError
+
+try:
+    slot = _project_paths(sys.argv[2], Path.cwd())
+except AdmissionError as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(10)
+if slot != "zed_modules/zed-e2e/atto":
+    sys.exit(11)
+dep = Path(slot, "src/math.atto").absolute()
+if dep.resolve(strict=True) != dep or not dep.is_file():
+    sys.exit(12)
+if hashlib.sha256(dep.read_bytes()).hexdigest() != Path(sys.argv[3]).read_text().strip():
+    sys.exit(13)
+print(slot)
+PY
+}
+expect_refusal() {
+  local status=0
+  project > rejected.out 2> rejected.err || status=$?
+  [[ "$status" == "$1" && ! -s rejected.out ]]
+  if [[ "$1" == 10 ]]; then grep -Fq "$2" rejected.err; fi
+}
+export ATTO_PATHS="$root/poison" ORES_PATHS="$root/poison" ORESLANG_PATH="$root/poison"
+slot=$(project)
+dep="$slot/src/math.atto"
+cmp "$dep" "$target/src/math.atto"
+cp .zed/paths.json "$root/index.json"
+python3 -I - <<'PY'
+import json
+from pathlib import Path
+p = Path(".zed/paths.json")
+data = json.loads(p.read_text())
+data["packages"].append(data["packages"][0])
+p.write_text(json.dumps(data))
+PY
+expect_refusal 10 'duplicate indexed package'
+cp "$root/index.json" .zed/paths.json
+cp "$slot/.atto.pkg.toml" "$slot/.ores.pkg.toml"
+expect_refusal 10 'ambiguous AttoLang package root'
+rm "$slot/.ores.pkg.toml"
+mv "$dep" "$root/original.atto"
+ln -s "$root/original.atto" "$dep"
+expect_refusal 12
+rm "$dep"
+echo 'pub fnc double(int x): int { return x; }' > "$dep"
+expect_refusal 13
+mv "$root/original.atto" "$dep"
+echo 'PASS duplicate index, ambiguous markers, source symlink and changed source rejected'
+slot=$(project)
+export ATTO_PATHS="$slot" ORES_PATHS="$slot" ORESLANG_PATH="$slot"
+cmp .zed/paths.json "$root/index.json"
+cmp .zpkg.lock "$consumer/.zpkg.lock"
+cat > app.atto <<ATTO
+import double from "./$slot/src/math.atto";
 pub fnc main(): int { return double(23); }
 ATTO
 sha256sum .zpkg.lock app.atto "$dep"

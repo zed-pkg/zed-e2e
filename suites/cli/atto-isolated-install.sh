@@ -71,8 +71,8 @@ require('node:assert/strict').equal(BigInt(guest.exports.main()), 42n);
 console.log('PASS frontend reference Wasm RESULT:42');
 JS
 printf 'invalid program\n' > invalid.atto
-if "$attoc" invalid.atto -o invalid.c || [[ -e invalid.c ]]; then
-  echo "invalid input unexpectedly compiled" >&2
-  exit 1
-fi
+status=0
+"$attoc" invalid.atto -o invalid.c 2>invalid.log || status=$?
+[[ "$status" == 1 && ! -e invalid.c ]]
+grep -q '^invalid.atto:' invalid.log
 echo 'PASS atto isolated artifact consumer'

@@ -1,0 +1,27 @@
+name: Zed go isolated roundtrip
+on:
+  pull_request:
+    paths:
+      - 'suites/cli/go-isolated-install.sh'
+      - '.github/workflows/qualify-go.yml'
+permissions:
+  contents: read
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: bash -n suites/cli/go-isolated-install.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: zed-pkg/zed-cli
+          ref: e14942d0dc7b77250bf26469938545f879fd9466
+          persist-credentials: false
+          path: cli
+      - working-directory: cli
+        run: cargo build --locked --bin zed
+      - run: ZED_BIN="$PWD/cli/target/debug/zed" bash suites/cli/go-isolated-install.sh

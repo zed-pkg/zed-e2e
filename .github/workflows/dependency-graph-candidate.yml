@@ -66,6 +66,7 @@ jobs:
       - name: Checkout TypeScript-client-admitted zed-interfaces revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-interfaces
           ref: ${{ env.ZED_CLIENTS_TS_INTERFACES_REV }}
           path: zed-interfaces
@@ -73,6 +74,7 @@ jobs:
       - name: Checkout zed-api-server candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-api-server.rs
           ref: ${{ env.ZED_API_CANDIDATE }}
           path: zed-api-server.rs
@@ -80,6 +82,7 @@ jobs:
       - name: Checkout zed-lib-core candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-lib-core
           ref: ${{ env.ZED_LIB_CORE_CANDIDATE }}
           path: zed-lib-core
@@ -87,6 +90,7 @@ jobs:
       - name: Checkout zed-web-server candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-web-server.rs
           ref: ${{ env.ZED_WEB_CANDIDATE }}
           path: zed-web-server.rs
@@ -94,6 +98,7 @@ jobs:
       - name: Checkout zed-cli candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-cli
           ref: ${{ env.ZED_CLI_CANDIDATE }}
           path: zed-cli
@@ -101,6 +106,7 @@ jobs:
       - name: Checkout zed-clients candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           repository: zed-pkg/zed-clients
           ref: ${{ env.ZED_CLIENTS_CANDIDATE }}
           path: zed-clients

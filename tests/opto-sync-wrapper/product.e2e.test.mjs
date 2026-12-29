@@ -123,7 +123,7 @@ test(
   { skip: NO_SYNC },
   () => {
     assert.equal(profile.dependency.package, 'opto-sync/opto-sync-clients');
-    assert.equal(profile.dependency.range, '^0.2.0');
+    assert.equal(profile.dependency.range, '^0.4.0');
     assert.ok(profile.collections.length > 0);
     assert.ok(profile.writeStrategies.includes('queuedOptimistic'));
     assert.ok(profile.writeStrategies.includes('remoteConfirmed'));
@@ -321,10 +321,10 @@ test(
       id: packageId,
       organization: 'opto-sync',
       name: 'opto-sync-clients',
-      version: '0.2.0',
+      version: '0.4.0',
       artifactSha256: 'a'.repeat(64),
       vcsCommit: 'b'.repeat(40),
-      vcsTag: 'v0.2.0',
+      vcsTag: 'v0.4.0',
       state: 'candidate',
       installable: false,
       updatedAt: 701,
@@ -392,13 +392,13 @@ test(
     if (typeof initOptoSync === 'function') await initOptoSync();
 
     const stalePublished = {
-      id: 'version-0.2.0',
+      id: 'version-0.4.0',
       organization: 'opto-sync',
       name: 'opto-sync-clients',
-      version: '0.2.0',
+      version: '0.4.0',
       artifactSha256: 'c'.repeat(64),
       vcsCommit: 'd'.repeat(40),
-      vcsTag: 'v0.2.0',
+      vcsTag: 'v0.4.0',
       state: 'published',
       installable: true,
       updatedAt: 400,

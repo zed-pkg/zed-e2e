@@ -128,7 +128,7 @@ jobs:
           test -s "$instance_dir/current.json"
 
       - name: Admit independent TypeSpec and Draft 2020-12 authorities with TJSV
-        uses: ORESoftware/typespec-json-schema-validator@bd503465dab8c5148fee722b443ed04ff126c9bf
+        uses: ORESoftware/typespec-json-schema-validator@4cf581a45a9995e6a6adfd67be89759030a7c7c0
         with:
           typespec: zed-e2e/contracts/zed-toolchain/main.tsp
           schema: zed-e2e/contracts/zed-toolchain/authored.schema.json

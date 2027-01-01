@@ -27,8 +27,9 @@ program with no shell interpolation. The adapter runs, **in order**:
 1. `zed validate --require-lock` (offline metadata admission).
 2. `zed install --frozen` (Zed's normal locked installation and hash checks).
 3. `zed attolang paths --json` (the read-only source-root projection).
-4. The exact supplied compiler command with `ATTO_PATHS`, `ORES_PATHS`, and
-   `ORESLANG_PATH` all set to the same Zed-provided, native-delimited path list.
+4. The exact supplied compiler command with absolute installed roots in `ATTO_PATH`.
+   The aliases `ATTO_PATHS`, `ORES_PATHS` and `ORESLANG_PATH` receive the
+   corresponding project-relative list. Both formats use the native path delimiter.
 
 It fails before compiler invocation if Zed rejects validation/frozen install,
 if the index is malformed, too large, ambiguous, missing required metadata,

@@ -71,7 +71,7 @@ def _project_paths(zed: str, root: Path) -> str:
         except (UnicodeError, json.JSONDecodeError) as exc:
             raise AdmissionError("invalid UTF-8 or JSON in Zed path projection") from exc
 
-    if not isinstance(data, dict) or data.get("env") != "ATTO_PATHS":
+    if not isinstance(data, dict) or data.get("env") not in ("ATTO_PATH", "ATTO_PATHS"):
         raise AdmissionError("Zed did not return canonical ATTO_PATHS metadata")
     if data.get("legacy_env") != "ORES_PATHS":
         raise AdmissionError("Zed did not declare the ORES_PATHS compatibility alias")
@@ -101,7 +101,8 @@ def _project_paths(zed: str, root: Path) -> str:
 
     value = data.get("value")
     joined = os.pathsep.join(paths)
-    if not isinstance(value, str) or value != joined:
+    expected = os.pathsep.join(str(root.absolute() / item) for item in paths) if data["env"] == "ATTO_PATH" else joined
+    if not isinstance(value, str) or value != expected:
         raise AdmissionError("Zed path-list value differs from its JSON paths")
     return joined
 
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     env = os.environ.copy()
     # Keep the canonical and old compiler spellings synchronized. Ambient
     # ORES_PATHS/ATTO_PATHS may not override the locked Zed projection.
-    env.update(ATTO_PATHS=projected, ORES_PATHS=projected, ORESLANG_PATH=projected)
+    env.update(ATTO_PATH=os.pathsep.join(str(root.absolute() / p) for p in projected.split(os.pathsep)), ATTO_PATHS=projected, ORES_PATHS=projected, ORESLANG_PATH=projected)
     try:
         status = subprocess.run(compiler_command, cwd=root, env=env, check=False).returncode
         # POSIX subprocess uses negative signal numbers, not shell exit statuses.

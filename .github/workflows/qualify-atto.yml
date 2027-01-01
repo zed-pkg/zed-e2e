@@ -17,10 +17,11 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
       - run: bash -n suites/cli/atto-isolated-install.sh
+      - run: python3 tests/test_attolang_frozen_exec.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: zed-pkg/zed-cli
-          ref: eac3986aa6aedc6270634278e5f9920f3ad5ac11
+          ref: 5804d97ad61c34371460ae9f81797ded7f3919cb
           persist-credentials: false
           path: cli
       - working-directory: cli
@@ -34,7 +35,7 @@ jobs:
       - name: Build pinned checked Atto C11 compiler and reference Wasm emitter
         run: |
           test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
-          test "$(git -C cli rev-parse HEAD)" = eac3986aa6aedc6270634278e5f9920f3ad5ac11
+          test "$(git -C cli rev-parse HEAD)" = 5804d97ad61c34371460ae9f81797ded7f3919cb
           test "$(git -C atto-c rev-parse HEAD)" = 088acdb4a77d581b623cc6ef18ed1214967a7861
           cargo build --locked --manifest-path atto-c/Cargo.toml --bin attoc-c
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

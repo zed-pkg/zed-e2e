@@ -49,6 +49,7 @@ if sys.argv[1:] == ['attolang', 'paths', '--json']:
 import json, os, pathlib, sys
 pathlib.Path('compiler-observed.json').write_text(json.dumps({
     'argv': sys.argv[1:], 'ATTO_PATHS': os.getenv('ATTO_PATHS'),
+    'ATTO_PATH': os.getenv('ATTO_PATH'),
     'ORES_PATHS': os.getenv('ORES_PATHS'),
     'ORESLANG_PATH': os.getenv('ORESLANG_PATH'),
 }))
@@ -88,6 +89,20 @@ sys.exit(int(os.getenv('COMPILER_EXIT', '0')))
         for key in ("ATTO_PATHS", "ORES_PATHS", "ORESLANG_PATH"):
             self.assertEqual(observed[key], self.package)
         self.assertFalse((self.root / "SHOULD_NOT_EXIST").exists())
+
+    def test_absolute_projection_matches_installed_root_only(self) -> None:
+        data = json.loads(self.projection.read_text())
+        data.update(env="ATTO_PATH", value=str(self.root / self.package))
+        self.projection.write_text(json.dumps(data))
+        result = self.run_adapter({"ATTO_PATH": "/ambient/untrusted"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        observed = self.root / "compiler-observed.json"
+        self.assertEqual(json.loads(observed.read_text())["ATTO_PATH"], data["value"])
+        observed.unlink()
+        data.update(value="/ambient/untrusted")
+        self.projection.write_text(json.dumps(data))
+        self.assertNotEqual(self.run_adapter().returncode, 0)
+        self.assertFalse(observed.exists())
 
     def test_compiler_failure_is_not_hidden(self) -> None:
         result = self.run_adapter({"COMPILER_EXIT": "7"})

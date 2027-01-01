@@ -144,10 +144,10 @@ expect_refusal 10 'ambiguous AttoLang package root'
 rm "$slot/.ores.pkg.toml"
 mv "$dep" "$root/original.atto"
 ln -s "$root/original.atto" "$dep"
-expect_refusal 12
+expect_refusal 10 "is not the zed-e2e/atto@1.0.0"
 rm "$dep"
 echo 'pub fnc double(int x): int { return x; }' > "$dep"
-expect_refusal 13
+expect_refusal 10 "is not the zed-e2e/atto@1.0.0"
 mv "$root/original.atto" "$dep"
 echo 'PASS duplicate index, ambiguous markers, source symlink and changed source rejected'
 slot=$(project)

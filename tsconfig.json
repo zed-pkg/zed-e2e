@@ -8,7 +8,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["harness/**/*.ts", "suites/**/*.ts", "playwright.config.ts"]
+  "include": ["harness/**/*.ts", "suites/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "beamscale-critical-section-e2e/*.ts", "playwright.config.ts"]
 }

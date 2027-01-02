@@ -6,7 +6,7 @@ services:
   auth:
     runtime: host
     working_dir: .
-    command: ["python3", "auth_stub.py"]
+    command: ["node", "auth_stub.ts"]
     healthcheck:
       command: ["curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:9191/healthz"]
       interval_ms: 500
@@ -18,7 +18,7 @@ services:
     working_dir: .
     command: ["bash", "start_supervisor.sh"]
     healthcheck:
-      command: ["python3", "tcp_health.py", "127.0.0.1", "9101"]
+      command: ["node", "tcp_health.ts", "127.0.0.1", "9101"]
       interval_ms: 500
       timeout_ms: 1000
       retries: 60

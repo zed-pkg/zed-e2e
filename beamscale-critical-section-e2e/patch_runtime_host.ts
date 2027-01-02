@@ -1,14 +1,23 @@
-#!/usr/bin/env python3
-from pathlib import Path
-import sys
+#!/usr/bin/env node
+// Routes the runtime host's mock backend to a real BEAM guest-control socket.
+import { readFileSync, writeFileSync } from 'node:fs';
 
-path = Path(sys.argv[1])
-text = path.read_text()
-anchor = "async fn critical_section("
-start = text.index(anchor)
-needle = '        if backend == "mock" {'
-pos = text.index(needle, start)
-replacement = '''        if backend == "mock" && env::var_os("BMSCL_MOCK_GUEST_CONTROL_ADDR").is_some() {
+const path = process.argv[2];
+if (!path) {
+  console.error('usage: patch_runtime_host.ts MAIN_RS');
+  process.exit(2);
+}
+const text = readFileSync(path, 'utf8');
+
+function indexOf(needle: string, from = 0): number {
+  const index = text.indexOf(needle, from);
+  if (index < 0) throw new Error(`${path} does not contain ${JSON.stringify(needle)}`);
+  return index;
+}
+
+const needle = '        if backend == "mock" {';
+const position = indexOf(needle, indexOf('async fn critical_section('));
+const replacement = `        if backend == "mock" && env::var_os("BMSCL_MOCK_GUEST_CONTROL_ADDR").is_some() {
             let addr = env::var("BMSCL_MOCK_GUEST_CONTROL_ADDR")
                 .map_err(|err| api_error(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()))?;
             invoke_over_tcp(
@@ -19,12 +28,10 @@ replacement = '''        if backend == "mock" && env::var_os("BMSCL_MOCK_GUEST_C
             )
             .await
             .map_err(|message| api_error(StatusCode::SERVICE_UNAVAILABLE, message))
-        } else if backend == "mock" {'''
-text = text[:pos] + replacement + text[pos + len(needle):]
+        } else if backend == "mock" {`;
 
-helper_anchor = "async fn invoke_over_vsock("
-helper_pos = text.index(helper_anchor)
-helper = r'''async fn invoke_over_tcp(
+const helperAnchor = 'async fn invoke_over_vsock(';
+const helper = `async fn invoke_over_tcp(
     addr: &str,
     request_bytes: &[u8],
     timeout_ms: u64,
@@ -73,6 +80,14 @@ helper = r'''async fn invoke_over_tcp(
     .map_err(|_| "mock guest-control request timed out".to_string())?
 }
 
-'''
-text = text[:helper_pos] + helper + text[helper_pos:]
-path.write_text(text)
+`;
+
+// Apply the later edit first, so the earlier position stays valid.
+const edits = [
+  { at: position, remove: needle.length, insert: replacement },
+  { at: indexOf(helperAnchor), remove: 0, insert: helper },
+].sort((left, right) => right.at - left.at);
+writeFileSync(
+  path,
+  edits.reduce((result, { at, remove, insert }) => result.slice(0, at) + insert + result.slice(at + remove), text),
+);

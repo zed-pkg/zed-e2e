@@ -4,16 +4,22 @@ name: zed develop Windows clean-room contract
   pull_request:
     paths:
       - '.github/workflows/zed-develop-windows-clean-room.yml'
-      - 'tests/cli/zed_develop_windows_clean_room.py'
-      - 'tests/cli/run_zed_develop_windows_clean_room.py'
-      - 'tests/cli/test_zed_develop_windows_policy.py'
+      - 'tests/cli/zed-develop-windows-clean-room.ts'
+      - 'tests/cli/zed-develop-windows-policy.test.ts'
+      - 'tests/cli/zed-develop-support.ts'
+      - 'scripts/flags2env-pin.ts'
+      - 'scripts/rust-toolchain.ts'
+      - 'scripts/lib/**'
   push:
     branches: [main]
     paths:
       - '.github/workflows/zed-develop-windows-clean-room.yml'
-      - 'tests/cli/zed_develop_windows_clean_room.py'
-      - 'tests/cli/run_zed_develop_windows_clean_room.py'
-      - 'tests/cli/test_zed_develop_windows_policy.py'
+      - 'tests/cli/zed-develop-windows-clean-room.ts'
+      - 'tests/cli/zed-develop-windows-policy.test.ts'
+      - 'tests/cli/zed-develop-support.ts'
+      - 'scripts/flags2env-pin.ts'
+      - 'scripts/rust-toolchain.ts'
+      - 'scripts/lib/**'
   schedule:
     - cron: '41 8 * * 2'
   workflow_dispatch:
@@ -29,7 +35,6 @@ env:
   ZED_CLI_SHA: fd3b3e487b2bdd129dd67403ad51f7299cfe6828
   ZED_INTERFACES_SHA: c2e049006453c26ca8ca291783f681fce75cb01f
   CARGO_TERM_COLOR: always
-  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   windows-clean-room:
@@ -65,6 +70,15 @@ jobs:
           persist-credentials: false
           show-progress: false
 
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
+
+      - name: Install the locked TOML parser
+        run: npm ci --prefix zed-e2e --omit=dev --ignore-scripts
+
+      # A fixture: the suite activates a real virtual environment.
       - name: Install Python 3.13
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -74,7 +88,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $toolchain = (python -c "import pathlib,tomllib; data=tomllib.loads(pathlib.Path('zed-cli/rust-toolchain.toml').read_text(encoding='utf-8')); channel=data.get('toolchain',{}).get('channel'); assert isinstance(channel,str) and channel.strip(), 'zed-cli/rust-toolchain.toml must declare toolchain.channel'; print(channel.strip())").Trim()
+          $toolchain = node zed-e2e/scripts/rust-toolchain.ts channel zed-cli/rust-toolchain.toml
+          if ($LASTEXITCODE -ne 0) { throw 'zed-cli/rust-toolchain.toml has no usable toolchain.channel' }
           rustup toolchain install $toolchain --profile minimal
           rustup default $toolchain
           if ($toolchain -match '^[0-9]+\.[0-9]+\.[0-9]+$') {
@@ -86,18 +101,7 @@ jobs:
           cargo --version --verbose
 
       - name: Audit workflow and suite policy without mutating the checkout
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $paths = @(
-            'zed-e2e/tests/cli/zed_develop_windows_clean_room.py',
-            'zed-e2e/tests/cli/run_zed_develop_windows_clean_room.py',
-            'zed-e2e/tests/cli/test_zed_develop_windows_policy.py'
-          )
-          foreach ($path in $paths) {
-            python -c "compile(open(r'$path', encoding='utf-8').read(), r'$path', 'exec')"
-          }
-          python -m unittest -v zed-e2e/tests/cli/test_zed_develop_windows_policy.py
+        run: node --test zed-e2e/tests/cli/zed-develop-windows-policy.test.ts
 
       - name: Verify immutable inputs and record the toolchain
         shell: pwsh
@@ -119,7 +123,8 @@ jobs:
           $expectedInterface = 'rev = "' + $env:ZED_INTERFACES_SHA + '"'
           if (-not $cargo.Contains($expectedInterface)) { throw 'zed-interfaces pin drifted' }
 
-          $pinJson = python -c "import json,pathlib,re,tomllib; cargo=tomllib.loads(pathlib.Path('zed-cli/Cargo.toml').read_text(encoding='utf-8')); dep=cargo.get('dependencies',{}).get('flags2env'); assert isinstance(dep,dict), 'flags2env must be an exact Git dependency'; source=dep.get('git'); revision=dep.get('rev'); assert isinstance(source,str) and source.startswith('https://github.com/'), 'flags2env source must be an explicit GitHub URL'; assert isinstance(revision,str) and re.fullmatch(r'[0-9a-f]{40}',revision), 'flags2env revision must be a full lowercase commit SHA'; print(json.dumps({'source':source,'revision':revision}))"
+          $pinJson = node zed-e2e/scripts/flags2env-pin.ts zed-cli/Cargo.toml --json
+          if ($LASTEXITCODE -ne 0) { throw 'zed-cli/Cargo.toml has no exact flags2env pin' }
           $pin = $pinJson | ConvertFrom-Json
           $flags2envSource = $pin.source
           $flags2envRevision = $pin.revision
@@ -136,6 +141,7 @@ jobs:
             "runner_arch=${{ runner.arch }}",
             "rustc=$(rustc --version)",
             "cargo=$(cargo --version)",
+            "node=$(node --version)",
             "python=$(python --version)",
             "pwsh=$((Get-Command pwsh.exe).Source)",
             "cmd=$env:COMSPEC"
@@ -156,7 +162,7 @@ jobs:
           ARTIFACT_DIR: ${{ runner.temp }}\zed-develop-windows
         run: |
           $ErrorActionPreference = 'Stop'
-          python zed-e2e/tests/cli/run_zed_develop_windows_clean_room.py `
+          node zed-e2e/tests/cli/zed-develop-windows-clean-room.ts `
             --zed "$env:GITHUB_WORKSPACE\zed-cli\target\debug\zed.exe" `
             --artifact-dir "$env:ARTIFACT_DIR" `
             --candidate-sha "$env:ZED_CLI_SHA" `

@@ -7,12 +7,14 @@ on:
     paths:
       - .github/workflows/beamscale-critical-section-e2e.yml
       - beamscale-critical-section-e2e/**
+      - scripts/lib/sorted-json.ts
   pull_request:
     branches:
       - main
     paths:
       - .github/workflows/beamscale-critical-section-e2e.yml
       - beamscale-critical-section-e2e/**
+      - scripts/lib/sorted-json.ts
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,11 @@ jobs:
     steps:
       - name: Checkout E2E harness
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
 
       - name: Require cross-org read credential
         shell: bash
@@ -79,7 +86,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 beamscale-critical-section-e2e/patch_runtime_host.py \
+          node beamscale-critical-section-e2e/patch_runtime_host.ts \
             beamscale-critical-section-e2e/workspace/infra/modules/tenant_runtime/runtime-host/src/main.rs
           git -C beamscale-critical-section-e2e/workspace/infra diff --check
 
@@ -150,7 +157,7 @@ jobs:
             sleep 1
           done
           curl --fail --silent http://127.0.0.1:8081/healthz >/dev/null
-          python3 "$harness/e2e.py"
+          node "$harness/e2e.ts"
 
       - name: Upload textual proof summary
         if: always()

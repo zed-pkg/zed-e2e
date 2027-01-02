@@ -74,34 +74,20 @@ jobs:
           test "$(git -C zed-api-server.rs rev-parse HEAD)" = "$ZED_API_CANDIDATE"
           test "$(git -C zed-web-server.rs rev-parse HEAD)" = "$ZED_WEB_CANDIDATE"
           test "$(git -C zed-cli rev-parse HEAD)" = "$ZED_CLI_CANDIDATE"
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-
-          expected = {
-              "zed-api-server.rs/Cargo.toml": [
-                  os.environ["ZED_API_INTERFACES_SHA"],
-                  os.environ["ZED_API_CORE_SHA"],
-              ],
-              "zed-api-server.rs/Cargo.lock": [
-                  os.environ["ZED_API_INTERFACES_SHA"],
-                  os.environ["ZED_API_CORE_SHA"],
-              ],
-              "zed-web-server.rs/Cargo.toml": [
-                  os.environ["ZED_WEB_INTERFACES_SHA"],
-                  os.environ["ZED_WEB_CORE_SHA"],
-              ],
-              "zed-web-server.rs/Cargo.lock": [
-                  os.environ["ZED_WEB_INTERFACES_SHA"],
-                  os.environ["ZED_WEB_CORE_SHA"],
-              ],
+          require_pins() {
+            local file="$1" revision
+            shift
+            for revision in "$@"; do
+              grep -qF -- "$revision" "$file" || {
+                echo "$file does not pin $revision" >&2
+                exit 1
+              }
+            done
           }
-          for filename, revisions in expected.items():
-              content = Path(filename).read_text()
-              for revision in revisions:
-                  if revision not in content:
-                      raise SystemExit(f"{filename} does not pin {revision}")
-          PY
+          for file in Cargo.toml Cargo.lock; do
+            require_pins "zed-api-server.rs/$file" "$ZED_API_INTERFACES_SHA" "$ZED_API_CORE_SHA"
+            require_pins "zed-web-server.rs/$file" "$ZED_WEB_INTERFACES_SHA" "$ZED_WEB_CORE_SHA"
+          done
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4

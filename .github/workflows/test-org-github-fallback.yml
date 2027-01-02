@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           test "$(git -C fixtures/zed-pkg-e2e rev-parse HEAD)" = "$TEST_HARNESS_REF"
           test "$(git -C product/zed-infra rev-parse HEAD)" = "$INFRA_REF"
-          python3 -m json.tool \
+          jq -e . \
             fixtures/zed-pkg-e2e/config/public-edge-fallback-canaries.json \
             >/dev/null
           node --check scripts/attest-test-org-github-fallback.mjs

@@ -5,11 +5,13 @@ on:
     paths:
       - '.github/workflows/live-opto-sync-cloud.yml'
       - 'docs/live-opto-sync-cloud.md'
+      - 'scripts/check-opto-sync.ts'
   push:
     branches: [main]
     paths:
       - '.github/workflows/live-opto-sync-cloud.yml'
       - 'docs/live-opto-sync-cloud.md'
+      - 'scripts/check-opto-sync.ts'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +33,20 @@ jobs:
     name: pinned package dependency contract
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout the contract check
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: zed-e2e
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
+
+      - name: Install the locked TOML parser
+        run: npm ci --prefix zed-e2e --omit=dev --ignore-scripts
+
       - name: Checkout syncer.c
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -61,27 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import tomllib
-          from pathlib import Path
-
-          syncer = tomllib.loads(Path('syncer.c/.zpkg.toml').read_text())
-          clients = tomllib.loads(Path('opto-sync-clients/.zpkg.toml').read_text())
-          e2e = tomllib.loads(Path('opto-sync-e2e/.zpkg.toml').read_text())
-
-          assert syncer['package']['org'] == 'opto-sync'
-          assert syncer['package']['name'] == 'syncer-packages'
-          assert syncer['package']['version'] == '0.2.1'
-          assert syncer['targets']['repository']['name'] == 'syncer'
-          assert syncer['targets']['repository']['dir'] == '.'
-          assert clients['package']['name'] == 'opto-sync-clients'
-          assert clients['package']['version'] == '0.2.0'
-          assert clients.get('dependencies', {}) == {}
-          assert e2e['package']['name'] == 'opto-sync-e2e'
-          assert e2e['package']['version'] == '0.1.0'
-          assert e2e['dependencies']['opto-sync/syncer'] == '^0.2.1'
-          assert e2e['dependencies']['opto-sync/opto-sync-clients'] == '^0.2.0'
-          PY
+          node zed-e2e/scripts/check-opto-sync.ts packages
           sibling="$(git -C syncer.c rev-parse HEAD)"
           gitlink="$(git -C opto-sync-clients rev-parse HEAD:syncer.c)"
           nested="$(git -C opto-sync-clients/syncer.c rev-parse HEAD)"
@@ -187,19 +183,17 @@ jobs:
           curl -fsS "$ZED_PKG_REGISTRY/v1/packages/opto-sync/syncer/versions/0.2.1" > /tmp/syncer.json
           curl -fsS "$ZED_PKG_REGISTRY/v1/packages/opto-sync/opto-sync-clients/versions/0.2.0" > /tmp/clients.json
           curl -fsS "$ZED_PKG_REGISTRY/v1/packages/opto-sync/opto-sync-e2e/versions/0.1.0" > /tmp/e2e.json
-          python3 - <<'PY'
-          import json
-          for path, name, version in [
-              ('/tmp/syncer.json', 'syncer', '0.2.1'),
-              ('/tmp/clients.json', 'opto-sync-clients', '0.2.0'),
-              ('/tmp/e2e.json', 'opto-sync-e2e', '0.1.0'),
-          ]:
-              value = json.load(open(path))
-              assert value['org'] == 'opto-sync'
-              assert value['name'] == name
-              assert value['version'] == version
-              assert len(value['sha256']) == 64
-          PY
+          require_package() {
+            jq -e --arg name "$2" --arg version "$3" '
+              .org == "opto-sync" and .name == $name and .version == $version and (.sha256 | length) == 64
+            ' "$1" || {
+              echo "unexpected registry metadata for $2 $3" >&2
+              exit 1
+            }
+          }
+          require_package /tmp/syncer.json syncer 0.2.1
+          require_package /tmp/clients.json opto-sync-clients 0.2.0
+          require_package /tmp/e2e.json opto-sync-e2e 0.1.0
 
       - name: Install only the top-level package in a blank consumer
         shell: bash

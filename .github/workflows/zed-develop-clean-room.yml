@@ -4,14 +4,22 @@ name: zed develop clean-room contract
   pull_request:
     paths:
       - '.github/workflows/zed-develop-clean-room.yml'
-      - 'tests/cli/zed_develop_clean_room.py'
-      - 'tests/cli/test_zed_develop_clean_room_policy.py'
+      - 'tests/cli/zed-develop-clean-room.ts'
+      - 'tests/cli/zed-develop-clean-room-policy.test.ts'
+      - 'tests/cli/zed-develop-support.ts'
+      - 'scripts/flags2env-pin.ts'
+      - 'scripts/rust-toolchain.ts'
+      - 'scripts/lib/**'
   push:
     branches: [main]
     paths:
       - '.github/workflows/zed-develop-clean-room.yml'
-      - 'tests/cli/zed_develop_clean_room.py'
-      - 'tests/cli/test_zed_develop_clean_room_policy.py'
+      - 'tests/cli/zed-develop-clean-room.ts'
+      - 'tests/cli/zed-develop-clean-room-policy.test.ts'
+      - 'tests/cli/zed-develop-support.ts'
+      - 'scripts/flags2env-pin.ts'
+      - 'scripts/rust-toolchain.ts'
+      - 'scripts/lib/**'
   schedule:
     - cron: '23 8 * * 1'
   workflow_dispatch:
@@ -27,7 +35,6 @@ env:
   ZED_CLI_SHA: 7e5ac1897a872223f8316ef1c3342a2fa1982504
   ZED_INTERFACES_SHA: dc0e0a0620b9462817950b552d3d334a184b1cb1
   CARGO_TERM_COLOR: always
-  PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
   clean-room:
@@ -71,6 +78,15 @@ jobs:
           persist-credentials: false
           show-progress: false
 
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
+
+      - name: Install the locked TOML parser
+        run: npm ci --prefix zed-e2e --omit=dev --ignore-scripts
+
+      # A fixture: the suite activates a real virtual environment.
       - name: Install Python 3.13
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -80,17 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          toolchain="$(python3 - <<'PY'
-          import pathlib
-          import tomllib
-
-          manifest = tomllib.loads(pathlib.Path("zed-cli/rust-toolchain.toml").read_text(encoding="utf-8"))
-          channel = manifest.get("toolchain", {}).get("channel")
-          if not isinstance(channel, str) or not channel.strip():
-              raise SystemExit("zed-cli/rust-toolchain.toml must declare toolchain.channel")
-          print(channel.strip())
-          PY
-          )"
+          toolchain="$(node zed-e2e/scripts/rust-toolchain.ts channel zed-cli/rust-toolchain.toml)"
           rustup toolchain install "$toolchain" --profile minimal
           rustup default "$toolchain"
           if [[ "$toolchain" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -101,21 +107,7 @@ jobs:
           cargo --version --verbose
 
       - name: Audit the workflow policy without mutating the checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-
-          for relative in (
-              "tests/cli/zed_develop_clean_room.py",
-              "tests/cli/test_zed_develop_clean_room_policy.py",
-          ):
-              path = Path("zed-e2e") / relative
-              source = path.read_text(encoding="utf-8")
-              compile(source, str(path), "exec")
-          PY
-          python3 -m unittest -v zed-e2e/tests/cli/test_zed_develop_clean_room_policy.py
+        run: node --test zed-e2e/tests/cli/zed-develop-clean-room-policy.test.ts
 
       - name: Install Linux shell fixtures
         if: runner.os == 'Linux'
@@ -143,23 +135,7 @@ jobs:
           grep -F "rev = \"$ZED_INTERFACES_SHA\"" zed-cli/Cargo.toml
 
           read -r flags2env_source flags2env_revision < <(
-            python3 - <<'PY'
-          import pathlib
-          import re
-          import tomllib
-
-          cargo = tomllib.loads(pathlib.Path("zed-cli/Cargo.toml").read_text(encoding="utf-8"))
-          dependency = cargo.get("dependencies", {}).get("flags2env")
-          if not isinstance(dependency, dict):
-              raise SystemExit("zed-cli Cargo.toml must declare flags2env as an exact Git dependency")
-          source = dependency.get("git")
-          revision = dependency.get("rev")
-          if not isinstance(source, str) or not source.startswith("https://github.com/"):
-              raise SystemExit("flags2env Git source must be an explicit GitHub repository URL")
-          if not isinstance(revision, str) or re.fullmatch(r"[0-9a-f]{40}", revision) is None:
-              raise SystemExit("flags2env revision must be a full lowercase commit SHA")
-          print(source, revision)
-          PY
+            node zed-e2e/scripts/flags2env-pin.ts zed-cli/Cargo.toml
           )
 
           {
@@ -173,6 +149,7 @@ jobs:
             printf 'runner_arch=%s\n' '${{ runner.arch }}'
             printf 'rustc=%s\n' "$(rustc --version)"
             printf 'cargo=%s\n' "$(cargo --version)"
+            printf 'node=%s\n' "$(node --version)"
             printf 'python=%s\n' "$(python3 --version)"
             printf 'bash=%s\n' "$(command -v bash)"
             printf 'zsh=%s\n' "$(command -v zsh)"
@@ -206,7 +183,7 @@ jobs:
           if [[ "$RUNNER_OS" == 'Linux' ]]; then
             arguments+=(--expect-fish)
           fi
-          python3 zed-e2e/tests/cli/zed_develop_clean_room.py "${arguments[@]}"
+          node zed-e2e/tests/cli/zed-develop-clean-room.ts "${arguments[@]}"
 
       - name: Prove source checkouts remained clean
         if: always()

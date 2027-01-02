@@ -10,14 +10,10 @@ if [[ "$url" != https://* ]]; then
 fi
 
 read -r host port < <(
-  python3 - "$url" <<'PY'
-import sys
-from urllib.parse import urlparse
-value = urlparse(sys.argv[1])
-if value.scheme != 'https' or not value.hostname:
-    raise SystemExit(64)
-print(value.hostname, value.port or 443)
-PY
+  node -e '
+    const { hostname, port } = new URL(process.argv[1]);
+    console.log(hostname.replace(/^\[|\]$/g, ""), port || 443);
+  ' "$url"
 )
 
 mkdir -p "$(dirname "$evidence")"

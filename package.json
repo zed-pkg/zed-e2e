@@ -30,6 +30,9 @@
     "prepublishOnly": "npm run lint:ores"
   },
   "license": "MIT",
+  "dependencies": {
+    "smol-toml": "1.9.1"
+  },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
     "@types/node": "^26.1.1",

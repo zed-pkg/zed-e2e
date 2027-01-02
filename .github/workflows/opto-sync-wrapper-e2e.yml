@@ -5,6 +5,7 @@ on:
     paths:
       - 'tests/opto-sync-wrapper/**'
       - '.github/workflows/opto-sync-wrapper-e2e.yml'
+      - 'scripts/check-opto-sync.ts'
   workflow_dispatch:
     inputs:
       live_e2e:
@@ -33,60 +34,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
+
+      - name: Install the locked TOML parser
+        run: npm ci --omit=dev --ignore-scripts
+
       - name: Validate the product profile and executable test source
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json
-          import os
-          import pathlib
-
-          root = pathlib.Path('tests/opto-sync-wrapper')
-          profile = json.loads((root / 'profile.json').read_text())
-          source = (root / 'product.e2e.test.mjs').read_text()
-
-          assert profile['schemaVersion'] == 1
-          assert profile['repository'] == os.environ['GITHUB_REPOSITORY']
-          assert profile['syncRepository'].endswith('-sync')
-          assert isinstance(profile['syncPullRequest'], int) and profile['syncPullRequest'] > 0
-          assert profile['dependency'] == {
-              'package': 'opto-sync/opto-sync-clients',
-              'range': '^0.2.0',
-          }
-          assert profile['collections'] and len(profile['collections']) == len(set(profile['collections']))
-          assert {'queuedOptimistic', 'remoteConfirmed'} <= set(profile['writeStrategies'])
-          assert 'indexeddb' in profile['persistence']['web']
-          assert 'sqlite' in profile['persistence']['mobile']
-          assert {'postgres', 'supabase'} <= set(profile['persistence']['backend'])
-          assert profile['domainGuards']
-
-          required = {
-              'real-browser-indexeddb-wasm',
-              'durable-restart',
-              'optimistic-rebase-no-flicker',
-              'remote-confirmed-no-premature-view',
-              'stable-mutation-id-replay',
-              'stale-base-conflict',
-              'tombstone-no-resurrection',
-              'postgres-supabase-authority',
-              'realtime-is-wake-hint',
-          }
-          assert required <= set(profile['requiredScenarios'])
-          for token in (
-              'queueMutation(',
-              'protocolPushRequest(',
-              'pendingMutations(',
-              'reconcileIncoming(',
-              'indexedDB.deleteDatabase(',
-              'SYNC_STATUS.SYNCED',
-          ):
-              assert token in source, f'missing executable assertion path: {token}'
-
-          serialized = json.dumps(profile).lower()
-          for mutable in ('refs/heads/main', 'branch = "main"', 'latest'):
-              assert mutable not in serialized
-          PY
+          node scripts/check-opto-sync.ts profile
           node --check tests/opto-sync-wrapper/product.e2e.test.mjs
 
   live-e2e:
@@ -97,6 +57,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v6.0.0
+        with:
+          node-version: '24'
+
+      - name: Install the locked TOML parser
+        run: npm ci --omit=dev --ignore-scripts
 
       - name: Checkout pinned Zed package-plane sources
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -142,23 +110,7 @@ jobs:
             cd "$work"
             "$GITHUB_WORKSPACE/.tools/zed-cli/target/release/zed" install --install-mode copy
           )
-          python3 - "$work/.zpkg.lock" <<'PY'
-          import pathlib
-          import re
-          import sys
-          import tomllib
-
-          lock = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
-          package = next(
-              p for p in lock.get('package', [])
-              if p.get('org') == 'opto-sync' and p.get('name') == 'opto-sync-clients'
-          )
-          assert re.fullmatch(r'[0-9a-f]{64}', package['sha256'])
-          assert package['size'] > 0
-          assert package['vcs_tag']
-          assert re.fullmatch(r'[0-9a-f]{40}', package['vcs_commit'])
-          assert package['source']
-          PY
+          node scripts/check-opto-sync.ts lock "$work/.zpkg.lock"
 
       - name: Run native, real-Chromium, and product-profile conformance
         shell: bash
